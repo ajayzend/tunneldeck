@@ -1,0 +1,41 @@
+# TunnelDeck configuration template.
+#
+# Copy this file, fill in your own values, and never commit the copy:
+#   cp config.example.yaml config.yaml
+#
+# Nothing environment-specific belongs in source or in this template —
+# only in your local, gitignored config.yaml.
+
+schemaVersion: 1
+
+# Idaptive SSO warm-up (fixes the AWS SSO 404 on WSL). Omit this whole
+# block if your environment doesn't need it.
+awsAuth:
+  idpUrl: "https://your-tenant.my.idaptive.app/vo/xxxxxxxxxxxxxxxxxxxxxxxx/click"
+  browser: "open"     # e.g. "open" on macOS, "wslview" on WSL, "xdg-open" on Linux
+  warmSeconds: 7       # seconds to wait after opening idpUrl before `aws sso login`
+
+tunnels:
+  - id: dealer-a-db
+    displayName: "Dealer A DB"
+    environment: dev            # dev | stage | prod
+    tags: [db]
+    authProfileRef: dealer-a-profile
+    local:
+      host: 127.0.0.1           # optional, defaults to 127.0.0.1
+      port: 15432
+    remote:
+      host: dealer-a-db.internal
+      port: 5432
+    provider: awsssm
+    awsssm:
+      profile: dealer-a-profile
+      region: us-east-1
+      target: mi-0123456789abcdef0   # EC2 bastion / managed-instance ID
+      # documentName: ""             # optional, defaults to
+                                      # AWS-StartPortForwardingSessionToRemoteHost
+    # reconnect:                     # optional; omit to use the built-in defaults
+    #   baseDelayMs: 1000
+    #   maxDelayMs: 30000
+    #   stableResetMs: 30000
+    #   readyGraceMs: 3000
