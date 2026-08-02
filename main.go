@@ -8,6 +8,7 @@ import (
 	"embed"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -15,6 +16,7 @@ import (
 
 	"tunneldeck/internal/bootstrap"
 	"tunneldeck/internal/config"
+	"tunneldeck/internal/platform/diag"
 )
 
 //go:embed all:frontend/dist
@@ -28,6 +30,19 @@ func main() {
 }
 
 func run() error {
+	if runtime.GOOS == "windows" {
+		report := diag.Run()
+		var missing []string
+		for _, check := range report.Checks {
+			if !check.Found {
+				missing = append(missing, check.Name)
+			}
+		}
+		if len(missing) > 0 {
+			fmt.Fprintf(os.Stderr, "tunneldeck: Windows preflight: missing %s on PATH; open Diagnostics in the app for setup help\n", missing)
+		}
+	}
+
 	configPath, err := config.Resolve()
 	if err != nil {
 		return err

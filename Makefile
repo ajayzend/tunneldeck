@@ -4,7 +4,7 @@ BINARY     := $(BIN_DIR)/tdctl
 CONFIG     ?=
 ARGS       ?=
 
-.PHONY: help build run fmt fmt-check vet test test-race tidy check clean \
+.PHONY: help build run doctor fmt fmt-check vet test test-race tidy check clean \
 	ui-deps ui-dev ui-build ui-typecheck ui-lint ui-format ui-format-check \
 	ui-test ui-test-watch ui-e2e ui-check
 
@@ -20,6 +20,15 @@ run: build ## Run tdctl (usage: make run CONFIG=config.yaml [ARGS="-all extra-id
 		exit 2; \
 	fi
 	$(BINARY) -config $(CONFIG) $(ARGS)
+
+doctor: ## Check local development prerequisites
+ifeq ($(OS),Windows_NT)
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/doctor-windows.ps1
+else
+	@for command in go node npm aws session-manager-plugin wails; do \
+		command -v "$$command" >/dev/null 2>&1 && echo "[OK]      $$command" || echo "[MISSING] $$command"; \
+	done
+endif
 
 fmt: ## Format all Go files in place
 	gofmt -w .
@@ -49,11 +58,15 @@ check: fmt-check vet test-race build ## Full local CI gate: fmt-check + vet + te
 clean: ## Remove build artifacts
 	rm -rf $(BIN_DIR) frontend/dist frontend/wailsjs build/bin
 
-ui-deps: ## Install frontend dependencies (requires Node.js + npm on PATH)
-	cd frontend && npm install
+ui-deps: ## Install locked frontend dependencies (requires Node.js + npm on PATH)
+	cd frontend && npm ci
 
-ui-dev: ## Run the desktop app in Wails dev mode (hot reload). Requires `wails` CLI on PATH.
+ui-dev: ## Run the desktop app in Wails dev mode (hot reload).
+ifeq ($(OS),Windows_NT)
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-and-run.ps1 -InstallWails
+else
 	wails dev
+endif
 
 ui-build: ## Build the desktop app bundle into build/bin (requires `wails` CLI on PATH)
 	wails build
