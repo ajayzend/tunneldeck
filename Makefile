@@ -4,6 +4,44 @@ BINARY     := $(BIN_DIR)/tdctl
 CONFIG     ?=
 ARGS       ?=
 
+# make runs a non-interactive shell, which skips the profile that normally puts
+# `go install`-ed tools (wails) and an nvm-managed node on PATH. Resolve both
+# here so targets work the same from a terminal, an editor, or CI.
+ifneq ($(OS),Windows_NT)
+
+GOPATH_BIN := $(shell command -v go >/dev/null 2>&1 && printf '%s/bin' "$$(go env GOPATH)")
+ifneq ($(GOPATH_BIN),)
+export PATH := $(GOPATH_BIN):$(PATH)
+endif
+
+# Only fall back to nvm when node is genuinely missing, so an explicitly
+# selected node (nvm use, homebrew, asdf) always wins.
+ifeq ($(shell command -v node >/dev/null 2>&1 && echo found),)
+NVM_DIR ?= $(HOME)/.nvm
+# Prefer the version nvm aliases as `default`; otherwise take the newest installed.
+NVM_NODE_BIN := $(shell v="$$(cat "$(NVM_DIR)/alias/default" 2>/dev/null)"; \
+	if [ -n "$$v" ] && [ -d "$(NVM_DIR)/versions/node/v$$v/bin" ]; then \
+		printf '%s' "$(NVM_DIR)/versions/node/v$$v/bin"; \
+	else \
+		ls -d "$(NVM_DIR)"/versions/node/*/bin 2>/dev/null | sort -V | tail -1; \
+	fi)
+ifneq ($(NVM_NODE_BIN),)
+export PATH := $(NVM_NODE_BIN):$(PATH)
+endif
+endif
+
+endif
+
+# make 3.81 (the macOS default) execs a single-command recipe itself instead of
+# via the shell, and resolves the binary against the PATH it started with — so
+# the export above is invisible to a bare `wails ...` line. Resolve it here and
+# call it by absolute path. Recipes containing shell syntax (cd, &&) are run by
+# the shell and do pick up the exported PATH, so npm/npx need no such handling.
+WAILS := $(shell PATH="$(PATH)" command -v wails 2>/dev/null)
+ifeq ($(WAILS),)
+WAILS := wails
+endif
+
 .PHONY: help build run doctor fmt fmt-check vet test test-race tidy check clean \
 	ui-deps ui-dev ui-build ui-typecheck ui-lint ui-format ui-format-check \
 	ui-test ui-test-watch ui-e2e ui-check
@@ -65,11 +103,11 @@ ui-dev: ## Run the desktop app in Wails dev mode (hot reload).
 ifeq ($(OS),Windows_NT)
 	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-and-run.ps1 -InstallWails
 else
-	wails dev
+	$(WAILS) dev
 endif
 
-ui-build: ## Build the desktop app bundle into build/bin (requires `wails` CLI on PATH)
-	wails build
+ui-build: ## Build the desktop app bundle into build/bin (requires `wails` CLI installed)
+	$(WAILS) build
 
 ui-typecheck: ## Type-check the frontend without a full build (needs frontend/wailsjs — run ui-build/ui-dev at least once first)
 	cd frontend && npx tsc --noEmit
