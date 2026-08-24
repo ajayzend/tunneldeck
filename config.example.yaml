@@ -6,14 +6,7 @@
 # Nothing environment-specific belongs in source or in this template —
 # only in your local, gitignored config.yaml.
 
-schemaVersion: 1
 
-# Idaptive SSO warm-up (fixes the AWS SSO 404 on WSL). Omit this whole
-# block if your environment doesn't need it.
-awsAuth:
-  idpUrl: "https://your-tenant.my.idaptive.app/vo/xxxxxxxxxxxxxxxxxxxxxxxx/click"
-  browser: "open"     # e.g. "open" on macOS, "wslview" on WSL, "xdg-open" on Linux
-  warmSeconds: 7       # seconds to wait after opening idpUrl before `aws sso login`
 
 tunnels:
   - id: dealer-a-db

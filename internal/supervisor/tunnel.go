@@ -204,11 +204,11 @@ func (t *Tunnel) connect(gen int) {
 	if err := t.provider.CheckAuth(t.appCtx, &t.spec); err != nil {
 		t.setState(gen, domain.StateAuthenticating)
 		if authErr := t.provider.Authenticate(t.appCtx, &t.spec); authErr != nil {
-			t.onAttemptFailed(gen, classifyErr(authErr, domain.FailureAuthentication), authErr)
+			t.onAttemptFailed(gen, classifyErr(authErr, domain.FailureAuthentication), authErr, "")
 			return
 		}
 		if err := t.provider.CheckAuth(t.appCtx, &t.spec); err != nil {
-			t.onAttemptFailed(gen, classifyErr(err, domain.FailureAuthentication), err)
+			t.onAttemptFailed(gen, classifyErr(err, domain.FailureAuthentication), err, "")
 			return
 		}
 	}
@@ -220,7 +220,7 @@ func (t *Tunnel) connect(gen int) {
 
 	sess, err := t.provider.Start(t.appCtx, &t.spec)
 	if err != nil {
-		t.onAttemptFailed(gen, classifyErr(err, domain.FailureDependency), err)
+		t.onAttemptFailed(gen, classifyErr(err, domain.FailureDependency), err, "")
 		return
 	}
 
@@ -317,20 +317,28 @@ func (t *Tunnel) watchDone(gen int, sess domain.Session) {
 		return
 	}
 
-	t.onAttemptFailed(gen, res.Class, res.Err)
+	t.onAttemptFailed(gen, res.Class, res.Err, res.Message)
 }
 
 // onAttemptFailed records the failure and either schedules a reconnect
 // (for retryable classes) or moves the tunnel to a terminal failed state.
-func (t *Tunnel) onAttemptFailed(gen int, class domain.FailureClass, err error) {
+// message, when non-empty, is a provider-supplied diagnostic (e.g. the last
+// relevant line of subprocess output) that is more useful to show the user
+// than err's generic "exit status N" text; it takes precedence over err.
+func (t *Tunnel) onAttemptFailed(gen int, class domain.FailureClass, err error, message string) {
 	t.mu.Lock()
 	if t.generation != gen {
 		t.mu.Unlock()
 		return
 	}
 	t.restarts++
-	if err != nil {
+	switch {
+	case message != "":
+		t.lastError = message
+	case err != nil:
 		t.lastError = err.Error()
+	default:
+		t.lastError = ""
 	}
 	t.mu.Unlock()
 
